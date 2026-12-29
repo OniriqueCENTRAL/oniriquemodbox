@@ -46,14 +46,11 @@ private:
     using ButtonAttachment = AudioProcessorValueTreeState::ButtonAttachment;
     using SliderAttachment = AudioProcessorValueTreeState::SliderAttachment;
 
-    static constexpr int kNumPanels = 5;
-
     void timerCallback() override;
-    void paintHeader (Graphics&, Rectangle<int> header);
-    int titleRight() const;
 
-    /** Where a control of a family goes: its row, and its place in it. */
-    Rectangle<int> cell (int panel, int row, int column) const;
+    /** The small dials, by what they act on. */
+    struct Family { const char* name; std::vector<Knob*> knobs; };
+    std::array<Family, 4> families();
 
     /** Fills the preset menu from what is built in and what is on disk. */
     void refreshPresets();
@@ -83,13 +80,13 @@ private:
 
     // la barre « Nuit » (presets, IN, A/B, copier/coller, menu ⋯ avec la couleur de l'interface), à la place de l'en-tête
 
-    static constexpr int kBarUnits = 912;   // 50 points de haut = 68 pixels à la taille d'ouverture (1240)
+    static constexpr int kBarUnits = 1240;
+    static constexpr float kSheetWidth = 1240.0f, kSheetHeight = 690.0f;   // la fenêtre à 100 %
 
     static Image barSigil();
 
     onirique::nuit::Bar bar { processor.presets, processor.apvts, "MODBOX", barSigil(), kBarUnits, 1240 };
 
-    int headerHeight() const { return roundToInt (50.0f * (float) getWidth() / (float) kBarUnits); }
 
     SweepDisplay sweep;
 
@@ -102,34 +99,34 @@ private:
     int deleteArmed = 0;    // ticks left in which a second click deletes
 
     TextButton slotAButton { "A" }, slotBButton { "B" }, copyButton;
-    TextButton bypassButton { "BYPASS" }, autoGainButton { "AUTO GAIN" };
+    TextButton bypassButton { "BYPASS" }, autoGainButton { "Auto gain" };
 
     // Circuit: from digital to analog, and what analog brings with it.
-    Knob circuit { "CIRCUIT" }, drive { "DRIVE" }, drift { "DRIFT" }, noise { "NOISE" };
+    Knob circuit { "Analog" }, drive { "Drive" }, drift { "Drift" }, noise { "Noise" };
 
     // Density: how many voices, how far apart, on how many stages, and
     // what of the bass is kept out of it.
-    Knob voices { "VOICES" }, spread { "SPREAD" }, stages { "STAGES" }, keep { "BASS KEEP" };
+    Knob voices { "Voices" }, spread { "Spread" }, stages { "Stages" }, keep { "Bass keep" };
 
     // Modulation: two LFOs, and the right one ahead of the left.
-    Knob rate { "RATE" }, depth { "DEPTH" }, stereo { "STEREO" }, rate2 { "RATE 2" }, lfo2 { "LFO 2" };
-    TextButton sineButton { "SINE" }, triangleButton { "TRI" };
+    Knob rate { "Rate" }, depth { "Depth" }, stereo { "Stereo" }, rate2 { "Rate 2" }, lfo2 { "LFO 2" };
+    TextButton sineButton { "Sine" }, triangleButton { "Triangle" };
     std::unique_ptr<ParameterAttachment> shapeAttachment;
 
     // Intensity.
-    Knob delay { "DELAY" }, feedback { "FEEDBACK" }, cross { "CROSS" }, mix { "MIX" };
+    Knob delay { "Delay" }, feedback { "Feedback" }, cross { "Cross" }, mix { "Mix" };
 
     // Texture: what roughens the voices once they have been read.
-    Knob crush { "CRUSH" }, downsample { "DOWNSAMPLE" }, distortion { "DISTORTION" };
+    Knob crush { "Crush" }, downsample { "Downsample" }, distortion { "Distortion" };
 
     // The foot.
-    ValueField output { "OUT" };
+    ValueField output { "Output" };
 
     std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;
     std::vector<std::unique_ptr<SliderAttachment>> sliderAttachments;
 
-    // Where the families are, set by resized().
-    Rectangle<int> panels[kNumPanels], shapeHeading;
+    // The name of each family and where it is written, set by resized().
+    std::vector<std::pair<const char*, float>> headings;
 
     //==============================================================================
     /** The description of whatever the pointer is resting on.
@@ -162,14 +159,6 @@ private:
     Point<int> restingAt;
     uint32 restingSince = 0;
 
-    /** The sigil with its ember glow already baked in, at twice the size it is
-        drawn so it stays sharp on a scaled display. */
-    Image logo;
-
-    /** When the editor opened: the light that runs along the foot of the
-        header, and the stars beside the name, keep time from here. */
-    double openedAt = Time::getMillisecondCounterHiRes();
-
     /** The licence badge and its activation page. Declared last and added
         last: it lies over everything else. */
     std::unique_ptr<onirique::license::Overlay> licenseOverlay;
@@ -178,7 +167,6 @@ private:
 
     int themeSeen = -1;
 
-    juce::Image daBackdrop;   // le fond de VOCALBOX, calculé une fois par taille
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ModBoxEditor)
 };

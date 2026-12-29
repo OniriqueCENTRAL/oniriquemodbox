@@ -12,9 +12,7 @@ using namespace theme;
 namespace
 {
     constexpr float kLowHz = 20.0f, kHighHz = 20000.0f;
-    constexpr float kTopDb = 18.0f, kBottomDb = -30.0f;
-    constexpr float kShortMs = 0.2f, kLongMs = 100.0f;
-
+    constexpr float kTopDb = 12.0f, kBottomDb = -24.0f;
     using Complex = std::complex<float>;
 
     /** The voices as they stand, and what is needed to work the response out. */
@@ -119,14 +117,7 @@ SweepDisplay::SweepDisplay (ModBoxProcessor& p) : processor (p)
 
 void SweepDisplay::paint (Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
-
-    // posé sur le fond, sans cadre
-
-    auto inner = bounds.reduced (14.0f, 10.0f);
-    auto strip = inner.removeFromBottom (jmin (52.0f, inner.getHeight() * 0.28f));
-    inner.removeFromBottom (8.0f);
-    const auto plot = inner;
+    const auto plot = getLocalBounds().toFloat().withTrimmedLeft (52.0f).withTrimmedRight (28.0f).withTrimmedTop (12.0f).withTrimmedBottom (24.0f);
 
     const auto scene = sceneOf (processor);
     const auto bypassed = scene.settings.bypass;
@@ -134,28 +125,18 @@ void SweepDisplay::paint (Graphics& g)
     auto xOfHz = [plot] (float hz) { return plot.getX() + plot.getWidth() * std::log (hz / kLowHz) / std::log (kHighHz / kLowHz); };
     auto yOfDb = [plot] (float db) { return plot.getY() + plot.getHeight() * (kTopDb - db) / (kTopDb - kBottomDb); };
 
-    // The grid: the decades, and every twelve dB.
-    g.setFont (monoFont (9.0f));
-
-    for (const auto& [hz, name] : std::initializer_list<std::pair<float, const char*>> { { 100.0f, "100" }, { 1000.0f, "1k" }, { 10000.0f, "10k" } })
+    for (const auto& [hz, name] : std::initializer_list<std::pair<float, const char*>> { { 50.0f, "50" }, { 100.0f, "100" }, { 500.0f, "500" },
+                                                                                        { 1000.0f, "1k" }, { 5000.0f, "5k" }, { 10000.0f, "10k" } })
     {
-        const auto x = xOfHz (hz);
-
-        g.setColour (line);
-        g.fillRect (x, plot.getY(), 1.0f, plot.getHeight());
-        g.setColour (haze.withAlpha (0.7f));
-        g.drawText (name, Rectangle<float> (x + 4.0f, plot.getBottom() - 12.0f, 40.0f, 10.0f), Justification::centredLeft, false);
+        sobre::vline (g, xOfHz (hz), plot.getY(), plot.getBottom(), sobre::grid);
+        sobre::write (g, name, xOfHz (hz), plot.getBottom() + 17.0f, sobre::mono (11.0f), sobre::dim);
     }
 
     for (const auto db : { 12.0f, 0.0f, -12.0f, -24.0f })
     {
-        const auto y = yOfDb (db);
-
-        g.setColour (db == 0.0f ? Colour (0x40ffd2d6) : line);
-        g.fillRect (plot.getX(), y, plot.getWidth(), 1.0f);
-        g.setColour (haze.withAlpha (0.7f));
-        g.drawText ((db > 0.0f ? "+" : "") + String (roundToInt (db)), Rectangle<float> (plot.getX() + 2.0f, y - 11.0f, 30.0f, 10.0f),
-                    Justification::centredLeft, false);
+        sobre::hline (g, plot.getX(), plot.getRight(), yOfDb (db), db == 0.0f ? sobre::axis : sobre::grid);
+        sobre::write (g, (db > 0.0f ? "+" : "") + String (roundToInt (db)), plot.getX() - 8.0f, yOfDb (db) + 4.0f, sobre::mono (11.0f), sobre::dim,
+                      Justification::right);
     }
 
     // The two curves.
@@ -191,70 +172,20 @@ void SweepDisplay::paint (Graphics& g)
 
         const auto strength = bypassed ? 0.3f : 1.0f;
 
-        g.setColour (bone.withAlpha (0.5f * strength));
+        g.setColour (onirique::look::tint (0xffffb0b8).withAlpha (0.75f * strength));
         g.strokePath (right, PathStrokeType (1.4f, PathStrokeType::curved, PathStrokeType::rounded));
-
-        g.setColour (ember.withAlpha (0.2f * strength));
-        g.strokePath (left, PathStrokeType (5.0f, PathStrokeType::curved, PathStrokeType::rounded));
-        g.setColour (emberLit.withAlpha (strength));
-        g.strokePath (left, PathStrokeType (1.8f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (sobre::accent().withAlpha (strength));
+        g.strokePath (left, PathStrokeType (2.2f, PathStrokeType::curved, PathStrokeType::rounded));
     }
 
-    g.setFont (capsFont (9.0f));
-    g.setColour (emberLit);
-    g.drawText ("L", Rectangle<float> (plot.getRight() - 40.0f, plot.getY() + 2.0f, 16.0f, 12.0f), Justification::centred, false);
-    g.setColour (bone.withAlpha (0.7f));
-    g.drawText ("R", Rectangle<float> (plot.getRight() - 22.0f, plot.getY() + 2.0f, 16.0f, 12.0f), Justification::centred, false);
-
-    // The voices, on a line of delays: the left side over the right.
-    g.setColour (Colour (0x40000000));
-    g.fillRoundedRectangle (strip, 6.0f);
-
-    auto track = strip.reduced (34.0f, 0.0f);
-    auto xOfMs = [track] (float ms)
+    const auto legend = [&] (float x, Colour colour, const char* name)
     {
-        return track.getX() + track.getWidth() * std::log (jlimit (kShortMs, kLongMs, ms) / kShortMs) / std::log (kLongMs / kShortMs);
+        g.setColour (colour);
+        g.fillEllipse (Rectangle<float> (8.0f, 8.0f).withCentre ({ x, plot.getY() + 4.0f }));
+        sobre::write (g, name, x + 9.0f, plot.getY() + 8.0f, sobre::text (12.0f), sobre::ink, Justification::left);
     };
-
-    const auto upper = strip.getCentreY() - 8.0f, lower = strip.getCentreY() + 8.0f;
-
-    g.setFont (monoFont (9.0f));
-
-    for (const auto& [ms, name] : std::initializer_list<std::pair<float, const char*>> { { 1.0f, "1 ms" }, { 10.0f, "10 ms" } })
-    {
-        const auto x = xOfMs (ms);
-
-        g.setColour (line);
-        g.fillRect (x, strip.getY() + 4.0f, 1.0f, strip.getHeight() - 8.0f);
-        g.setColour (haze.withAlpha (0.7f));
-        g.drawText (name, Rectangle<float> (x + 4.0f, strip.getBottom() - 13.0f, 50.0f, 10.0f), Justification::centredLeft, false);
-    }
-
-    g.setColour (line);
-    g.fillRect (track.getX(), upper, track.getWidth(), 1.0f);
-    g.fillRect (track.getX(), lower, track.getWidth(), 1.0f);
-
-    g.setFont (capsFont (9.0f));
-    g.setColour (haze);
-    g.drawText ("L", Rectangle<float> (strip.getX() + 8.0f, upper - 6.0f, 16.0f, 12.0f), Justification::centred, false);
-    g.drawText ("R", Rectangle<float> (strip.getX() + 8.0f, lower - 6.0f, 16.0f, 12.0f), Justification::centred, false);
-
-    for (int i = 0; i < scene.count; ++i)
-    {
-        const auto strength = scene.gain[i] * (bypassed ? 0.3f : 1.0f);
-        const Point<float> points[2] = { { xOfMs (scene.delayMs[i][0]), upper }, { xOfMs (scene.delayMs[i][1]), lower } };
-
-        g.setColour (ember.withAlpha (0.35f * strength));
-        g.drawLine ({ points[0], points[1] }, 1.0f);
-
-        for (const auto& p : points)
-        {
-            g.setColour (ember.withAlpha (0.25f * strength));
-            g.fillEllipse (Rectangle<float> (13.0f, 13.0f).withCentre (p));
-            g.setColour (emberLit.withAlpha (strength));
-            g.fillEllipse (Rectangle<float> (6.0f, 6.0f).withCentre (p));
-        }
-    }
+    legend (plot.getRight() - 62.0f, sobre::accent(), "L");
+    legend (plot.getRight() - 28.0f, onirique::look::tint (0xffffb0b8), "R");
 }
 
 } // namespace onirique

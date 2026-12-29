@@ -8,10 +8,9 @@
 namespace onirique
 {
 
-/** Two pictures of the same thing. Above, the response of the whole plugin
-    as the voices stand just now, one curve for each side: the notches of a
-    flanger, the ripple of a chorus, moving as the LFOs do. Below, each voice
-    as a point on a line of delays, the left side over the right.
+/** The response of the whole plugin as the voices stand just now, one curve
+    for each side: the notches of a flanger, the ripple of a chorus, moving as
+    the LFOs do.
 
     It only shows; nothing in it is dragged. */
 class SweepDisplay final : public Component
